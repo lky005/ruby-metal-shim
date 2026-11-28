@@ -99,6 +99,24 @@ Expected probe output is the `PASS p37cube` line. Pixel and present
 verification are documented in the project bring-up records and remain
 outside this repository.
 
+## Local verification (2026-11-28)
+
+- Host: Xcode 16.0, iPhoneOS 18.0 SDK.
+- Two independent clean clones produced byte-identical outputs:
+
+  | Artifact | SHA-256 |
+  |---|---|
+  | out/Metal.framework/Metal | `5ecea54c8e63a459f7d3988d68f0d299ea98e8b401b215681e32cc8d4361c95b` |
+  | out/RubyMetal.bundle/RubyMetal | `c14c17c375f286873f43119307f6aa60fa7c0c7b48456aa675a5107ead3eb136` |
+  | cube3d_p7sp.bin | `ca600eb8fb3c498f3e5afc26f7cb32e90542e008a5d8457e1623f3c57b923bc3` |
+  | blur_p7sp.bin | `3bcafde49bdda809a48754f9422cfedaa89210ded5935205ee808a0517528f4c` |
+  | loopblur_p7sp.bin | `840e39cd035042622e3d3ff17dcdac735499c3e1b482f3d74f6ced3934dcd688` |
+
+- `spirv-val`: 3/3 modules accepted; both bundles ad-hoc signed; example
+  binaries are arm64 and load `@executable_path/Metal.framework/Metal`.
+
+This is a same-host, same-toolchain check, not a cross-Xcode guarantee.
+
 ## Reproducibility boundary
 
 Binaries are not byte-reproducible across Xcode/SDK versions. The v0.1.0
