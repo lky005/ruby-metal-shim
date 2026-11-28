@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key><string>org.ruby.RubyMetal</string>
+  <key>CFBundleExecutable</key><string>RubyMetal</string>
+  <key>CFBundleName</key><string>RubyMetal</string>
+  <key>CFBundlePackageType</key><string>BNDL</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>CFBundleShortVersionString</key><string>1</string>
+  <key>NSPrincipalClass</key><string>RubyMetalDevice</string>
+  <key>LSMinimumSystemVersion</key><string>15.0</string>
+</dict>
+</plist>

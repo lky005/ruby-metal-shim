@@ -1,0 +1,10 @@
+/out/
+*.o
+*.dylib
+*.a
+*.metallib
+*.air
+*.spv
+*.p7sp
+*.ppm
+.DS_Store

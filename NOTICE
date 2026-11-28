@@ -1,0 +1,29 @@
+ruby-metal-shim
+Copyright (c) 2026 ruby-metal-shim contributors
+
+This project reimplements a subset of the Metal API on top of a Vulkan
+PanVK-class ICD. It is an independent clean-room-style interoperability
+effort. It is not affiliated with, endorsed by, or sponsored by Apple Inc.
+"Apple", "iOS", "Metal" and related marks are trademarks of Apple Inc.
+
+The repository contains only original source code, original example
+shaders, and original tooling. It does not contain Apple SDK headers,
+Apple binaries, Apple AIR/metallib files, or shader containers derived
+from Apple system libraries.
+
+Build-time dependencies (not bundled, fetched or installed separately):
+
+  * Khronos Vulkan-Headers -- Apache-2.0
+  * SPIRV-Tools (spirv-as, spirv-val) -- Apache-2.0
+  * Apple Xcode / iPhoneOS SDK -- used only to compile; not redistributed
+  * Dobby (optional, only for the P37_INJECT build) -- Apache-2.0
+
+Runtime dependency (not bundled):
+
+  * A Vulkan ICD built from the ruby-mesa PanVK tree (or another PanVK v9
+    ICD that provides the IOSurface import symbols), loaded through the
+    P37_ICD environment variable.
+
+The examples use IOSurface/IOMobileFramebuffer services present on iOS.
+No system partition, dyld shared cache, kernel, or framework on the device
+is modified by the default build.
