@@ -11,8 +11,9 @@ AGX-quality Metal implementation, and not a supported product.
 
 ## Status
 
-The v0.1.0 baseline is the P3.7 M5c line (2026-11-26), which passed the
-probe suite on a Ruby / MT6877 device:
+`v0.1.0` was released on 2026-11-29 (experimental prerelease). It is built
+from the P3.7 M5c line (2026-11-26), which passed the probe suite on a Ruby /
+MT6877 device:
 
 - `p37cube` / `p37blur`: offscreen + panel-present regression scenes
 - `p37uikit`: UIKit window + CAMetalLayer, multi-attachment, IOSurface
@@ -63,6 +64,15 @@ export P37_ICD=/path/to/libvulkan_panfrost.dylib
 
 Device deployment and pixel verification are a separate bring-up step and
 are not covered by the host build.
+
+## Releases
+
+[`v0.1.0`](https://github.com/lky005/ruby-metal-shim/releases/tag/v0.1.0)
+is an experimental prerelease: ad-hoc-signed `Metal.framework` and
+`RubyMetal.bundle` tarballs, the three P7SP containers, SHA256SUMS and the
+license files. The assets were built by CI at the tagged commit and were not
+run on a device for that release; see the release notes for hashes and the
+full disclaimer.
 
 ## License
 
