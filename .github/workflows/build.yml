@@ -1,0 +1,170 @@
+name: build
+
+# Host gate for ruby-metal-shim. Every step is time-boxed and tees to
+# ci-logs/, uploaded even when a step fails (same pattern as ruby-mesa).
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ruby-metal-shim-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  GIT_TERMINAL_PROMPT: "0"
+  HOMEBREW_NO_AUTO_UPDATE: "1"
+
+jobs:
+  sanitize:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        timeout-minutes: 5
+
+      - name: Sanitize source tree
+        timeout-minutes: 5
+        run: |
+          set -o pipefail
+          mkdir -p ci-logs
+          : > ci-logs/sanitize.log
+          bash scripts/sanitize-check.sh 2>&1 | tee -a ci-logs/sanitize.log
+
+      - name: Upload sanitize log
+        if: always()
+        timeout-minutes: 5
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ci-logs-sanitize
+          path: ci-logs/
+          if-no-files-found: warn
+          retention-days: 14
+
+  build:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        timeout-minutes: 10
+
+      - name: Toolchain (Xcode 16 + brew)
+        timeout-minutes: 15
+        run: |
+          set -o pipefail
+          mkdir -p ci-logs
+          : > ci-logs/01-toolchain.log
+          for v in 16.0 16.1 16.2 16.3 16.4; do
+            if [ -d "/Applications/Xcode_$v.app" ]; then
+              sudo xcode-select -s "/Applications/Xcode_$v.app"
+              break
+            fi
+          done
+          XCODE_VER=$(xcodebuild -version 2>/dev/null | sed -n '1p')
+          xcodebuild -version 2>&1 | tee -a ci-logs/01-toolchain.log
+          case "$XCODE_VER" in
+            "Xcode 16"*) ;;
+            *) echo "Xcode 16 required, got: $XCODE_VER" | tee -a ci-logs/01-toolchain.log; exit 1 ;;
+          esac
+          xcrun --sdk iphoneos --show-sdk-path 2>&1 | tee -a ci-logs/01-toolchain.log
+          brew install vulkan-headers spirv-tools 2>&1 | tee -a ci-logs/01-toolchain.log
+          VULKAN_INCLUDE=$(brew --prefix vulkan-headers)/include
+          SPIRV_TOOLS=$(brew --prefix spirv-tools)/bin
+          test -f "$VULKAN_INCLUDE/vulkan/vulkan.h" || { echo "missing vulkan headers" | tee -a ci-logs/01-toolchain.log; exit 1; }
+          { [ -x "$SPIRV_TOOLS/spirv-as" ] && [ -x "$SPIRV_TOOLS/spirv-val" ]; } || { echo "missing spirv-as/spirv-val" | tee -a ci-logs/01-toolchain.log; exit 1; }
+          echo "VULKAN_INCLUDE=$VULKAN_INCLUDE" >> "$GITHUB_ENV"
+          echo "SPIRV_TOOLS=$SPIRV_TOOLS" >> "$GITHUB_ENV"
+          echo "SDK=$(xcrun --sdk iphoneos --show-sdk-path)" >> "$GITHUB_ENV"
+
+      - name: Build Metal.framework
+        timeout-minutes: 15
+        run: |
+          set -o pipefail
+          : > ci-logs/02-framework.log
+          ./scripts/build-shim.sh --framework 2>&1 | tee -a ci-logs/02-framework.log
+
+      - name: Build RubyMetal.bundle
+        timeout-minutes: 15
+        run: |
+          set -o pipefail
+          : > ci-logs/03-bundle.log
+          ./scripts/build-shim.sh 2>&1 | tee -a ci-logs/03-bundle.log
+
+      - name: Build shader containers
+        timeout-minutes: 20
+        run: |
+          set -o pipefail
+          : > ci-logs/04-containers.log
+          ./scripts/build-container.sh 2>&1 | tee -a ci-logs/04-containers.log
+          for m in cube3d blur loopblur; do
+            test -f "out/.shader-build/$m.spv"
+            "$SPIRV_TOOLS/spirv-val" --target-env vulkan1.1 "out/.shader-build/$m.spv" 2>&1 | tee -a ci-logs/04-containers.log
+            echo "spirv-val ok: $m" | tee -a ci-logs/04-containers.log
+          done
+          test -f out/cube3d_p7sp.bin
+          test -f out/blur_p7sp.bin
+          test -f out/loopblur_p7sp.bin
+
+      - name: Build smoke apps
+        timeout-minutes: 20
+        run: |
+          set -o pipefail
+          : > ci-logs/05-examples.log
+          ./scripts/build-examples.sh 2>&1 | tee -a ci-logs/05-examples.log
+
+      - name: Signing and Mach-O checks
+        timeout-minutes: 10
+        run: |
+          set -o pipefail
+          : > ci-logs/06-inspect.log
+          file out/Metal.framework/Metal out/RubyMetal.bundle/RubyMetal out/p37cube out/p37blur out/p37uikit 2>&1 | tee -a ci-logs/06-inspect.log
+          codesign --verify --verbose=2 out/Metal.framework/Metal out/RubyMetal.bundle/RubyMetal out/p37cube out/p37blur out/p37uikit 2>&1 | tee -a ci-logs/06-inspect.log
+          codesign --verify --verbose=2 out/RubyMetal.bundle 2>&1 | tee -a ci-logs/06-inspect.log
+          codesign -dv --verbose=2 out/Metal.framework/Metal 2>&1 | tee -a ci-logs/06-inspect.log
+          otool -L out/Metal.framework/Metal 2>&1 | tee -a ci-logs/06-inspect.log
+          otool -L out/RubyMetal.bundle/RubyMetal 2>&1 | tee -a ci-logs/06-inspect.log
+          dwarfdump --uuid out/Metal.framework/Metal out/RubyMetal.bundle/RubyMetal 2>&1 | tee -a ci-logs/06-inspect.log
+          lipo -info out/Metal.framework/Metal out/RubyMetal.bundle/RubyMetal 2>&1 | tee -a ci-logs/06-inspect.log
+          if otool -L out/Metal.framework/Metal | grep -E '/Users/|/opt/homebrew|/private/var'; then
+            echo "unexpected host dependency in Metal.framework" | tee -a ci-logs/06-inspect.log
+            exit 1
+          fi
+
+      - name: Hashes
+        timeout-minutes: 5
+        run: |
+          set -o pipefail
+          : > ci-logs/07-hashes.log
+          shasum -a 256 out/Metal.framework/Metal out/RubyMetal.bundle/RubyMetal out/cube3d_p7sp.bin out/blur_p7sp.bin out/loopblur_p7sp.bin out/p37cube out/p37blur out/p37uikit 2>&1 | tee out/SHA256SUMS | tee -a ci-logs/07-hashes.log
+
+      - name: Upload build logs
+        if: always()
+        timeout-minutes: 5
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ci-logs-build
+          path: ci-logs/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload build outputs
+        timeout-minutes: 5
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ruby-metal-shim-out
+          path: |
+            out/Metal.framework
+            out/RubyMetal.bundle
+            out/cube3d_p7sp.bin
+            out/blur_p7sp.bin
+            out/loopblur_p7sp.bin
+            out/p37cube
+            out/p37blur
+            out/p37uikit
+            out/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 14
